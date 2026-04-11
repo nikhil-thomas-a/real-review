@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TruthCheck — Fake Review Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0A0A0F;
+  --bg2: #111118;
+  --bg3: #18181F;
+  --bg4: #1E1E28;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.14);
+  --text: #F0EEF8;
+  --text2: #8B89A0;
+  --text3: #4A4860;
+  --accent: #7C6AF7;
+  --accent2: #A89BF8;
+  --green: #2ECC8A;
+  --green-bg: rgba(46,204,138,0.1);
+  --amber: #F5A623;
+  --amber-bg: rgba(245,166,35,0.1);
+  --red: #E8445A;
+  --red-bg: rgba(232,68,90,0.1);
+  --mono: 'Space Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+  --serif: 'DM Serif Display', serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Noise texture overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.6;
+}
+
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+/* ── HEADER ── */
+header {
+  padding: 40px 0 32px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-icon {
+  width: 42px;
+  height: 42px;
+  background: var(--accent);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 18px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.brand-name {
+  font-family: var(--serif);
+  font-size: 28px;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.brand-tagline {
+  font-size: 12px;
+  color: var(--text3);
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+  margin-top: 2px;
+}
+
+.header-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--accent2);
+  background: rgba(124,106,247,0.12);
+  border: 1px solid rgba(124,106,247,0.2);
+  border-radius: 100px;
+  padding: 5px 14px;
+  letter-spacing: 0.1em;
+}
+
+/* ── SEARCH SECTION ── */
+.search-section { padding: 48px 0 0; }
+
+.search-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.search-label::before {
+  content: '//';
+  color: var(--accent);
+}
+
+.search-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.search-input {
+  flex: 1;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  padding: 14px 18px;
+  font-family: var(--sans);
+  font-size: 15px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.search-input::placeholder { color: var(--text3); }
+.search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(124,106,247,0.15);
+}
+
+.search-btn {
+  padding: 14px 28px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.15s;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.search-btn:hover { opacity: 0.88; transform: translateY(-1px); }
+.search-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* Config row */
+.config-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.config-input {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text2);
+  outline: none;
+  transition: border-color 0.2s;
+}
+.config-input:focus { border-color: var(--accent); color: var(--text); }
+.config-input::placeholder { color: var(--text3); }
+
+.config-select {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text2);
+  outline: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+}
+.config-select:focus { border-color: var(--accent); }
+
+.config-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+  letter-spacing: 0.08em;
+}
+
+/* ── LOADING STATE ── */
+.loading-state {
+  display: none;
+  padding: 80px 0;
+  text-align: center;
+}
+.loading-state.active { display: block; }
+
+.scan-anim {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 24px;
+  position: relative;
+}
+.scan-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  animation: spin 1s linear infinite;
+}
+.scan-ring:nth-child(2) {
+  inset: 8px;
+  border-top-color: var(--accent2);
+  animation-duration: 0.7s;
+  animation-direction: reverse;
+}
+.scan-ring:nth-child(3) {
+  inset: 16px;
+  border-top-color: var(--green);
+  animation-duration: 1.4s;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.loading-text {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text2);
+}
+.loading-step {
+  font-size: 12px;
+  color: var(--text3);
+  margin-top: 8px;
+  min-height: 20px;
+}
+
+/* ── ERROR STATE ── */
+.error-state {
+  display: none;
+  margin: 40px 0;
+  background: var(--red-bg);
+  border: 1px solid rgba(232,68,90,0.2);
+  border-radius: 12px;
+  padding: 20px 24px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--red);
+  line-height: 1.6;
+}
+.error-state.active { display: block; }
+
+/* ── RESULTS ── */
+.results { display: none; padding: 48px 0 80px; }
+.results.active { display: block; animation: fadeUp 0.4s ease; }
+@keyframes fadeUp { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform: translateY(0); } }
+
+/* Place header */
+.place-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-bottom: 36px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--border);
+}
+
+.place-name {
+  font-family: var(--serif);
+  font-size: clamp(26px, 4vw, 40px);
+  color: var(--text);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin-bottom: 6px;
+}
+
+.place-meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.place-meta-dot { color: var(--text3); }
+
+/* Rating comparison */
+.rating-compare {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-shrink: 0;
+}
+
+.rating-box {
+  text-align: center;
+  padding: 16px 22px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  min-width: 100px;
+}
+
+.rating-box.real { border-color: rgba(46,204,138,0.3); background: var(--green-bg); }
+
+.rating-num {
+  font-family: var(--mono);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text2);
+}
+.rating-box.real .rating-num { color: var(--green); }
+
+.rating-stars { font-size: 13px; margin: 4px 0 2px; letter-spacing: 2px; }
+.rating-lbl {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text3);
+}
+.rating-box.real .rating-lbl { color: var(--green); opacity: 0.7; }
+
+.rating-arrow {
+  font-size: 20px;
+  color: var(--text3);
+}
+
+/* ── STATS ROW ── */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 36px;
+}
+
+.stat-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+}
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+}
+.stat-card.c-green::before { background: var(--green); }
+.stat-card.c-amber::before { background: var(--amber); }
+.stat-card.c-red::before { background: var(--red); }
+.stat-card.c-accent::before { background: var(--accent); }
+
+.stat-lbl {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text3);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.stat-val {
+  font-family: var(--mono);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+}
+.stat-card.c-green .stat-val { color: var(--green); }
+.stat-card.c-amber .stat-val { color: var(--amber); }
+.stat-card.c-red .stat-val { color: var(--red); }
+.stat-card.c-accent .stat-val { color: var(--accent2); }
+
+.stat-sub { font-size: 12px; color: var(--text3); margin-top: 5px; }
+
+/* ── TRUST SCORE ── */
+.trust-block {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 14px;
+  padding: 24px 28px;
+  margin-bottom: 36px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.trust-gauge {
+  flex-shrink: 0;
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+
+.trust-gauge svg { transform: rotate(-90deg); }
+
+.trust-gauge-num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.trust-text { flex: 1; }
+
+.trust-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.trust-explanation {
+  font-size: 14px;
+  color: var(--text2);
+  line-height: 1.6;
+}
+
+/* ── AI SUMMARY ── */
+.summary-block {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 28px;
+  margin-bottom: 36px;
+  position: relative;
+  overflow: hidden;
+}
+
+.summary-block::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0;
+  width: 3px;
+  height: 100%;
+  background: linear-gradient(180deg, var(--accent), var(--green));
+}
+
+.summary-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--accent2);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.summary-tag::before { content: '✦'; font-size: 10px; }
+
+.summary-text {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 17px;
+  line-height: 1.8;
+  color: var(--text);
+}
+
+/* ── REVIEWS SECTION ── */
+.reviews-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.reviews-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reviews-title::before { content: '//'; color: var(--accent); }
+
+.filter-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.filter-tab {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 5px 12px;
+  border-radius: 100px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  color: var(--text3);
+  background: none;
+  letter-spacing: 0.05em;
+  transition: all 0.15s;
+}
+.filter-tab.active, .filter-tab:hover { border-color: var(--accent); color: var(--accent2); background: rgba(124,106,247,0.1); }
+.filter-tab.f-genuine.active { border-color: var(--green); color: var(--green); background: var(--green-bg); }
+.filter-tab.f-suspicious.active { border-color: var(--amber); color: var(--amber); background: var(--amber-bg); }
+.filter-tab.f-fake.active { border-color: var(--red); color: var(--red); background: var(--red-bg); }
+
+/* Review cards */
+.reviews-list { display: flex; flex-direction: column; gap: 10px; }
+
+.review-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  align-items: start;
+  transition: border-color 0.15s;
+  cursor: default;
+}
+.review-card:hover { border-color: var(--border2); }
+
+.review-card.genuine { border-left: 3px solid var(--green); }
+.review-card.suspicious { border-left: 3px solid var(--amber); }
+.review-card.likely_fake { border-left: 3px solid var(--red); }
+
+.review-verdict-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.genuine .review-verdict-icon { background: var(--green-bg); }
+.suspicious .review-verdict-icon { background: var(--amber-bg); }
+.likely_fake .review-verdict-icon { background: var(--red-bg); }
+
+.review-body { min-width: 0; }
+
+.review-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.review-author {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.review-stars {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--amber);
+}
+
+.review-time {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text3);
+}
+
+.review-text {
+  font-size: 13.5px;
+  color: var(--text2);
+  line-height: 1.65;
+  margin-bottom: 10px;
+}
+
+.review-reason {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 6px 10px;
+  border-radius: 6px;
+  display: inline-block;
+}
+.genuine .review-reason { background: var(--green-bg); color: var(--green); }
+.suspicious .review-reason { background: var(--amber-bg); color: var(--amber); }
+.likely_fake .review-reason { background: var(--red-bg); color: var(--red); }
+
+.review-flags {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.flag-pill {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text3);
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+
+.review-confidence {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.confidence-num {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+.genuine .confidence-num { color: var(--green); }
+.suspicious .confidence-num { color: var(--amber); }
+.likely_fake .confidence-num { color: var(--red); }
+
+.confidence-lbl {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text3);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-top: 3px;
+}
+
+/* verdict badge */
+.verdict-badge {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 4px;
+  margin-left: 4px;
+}
+.verdict-genuine { background: var(--green-bg); color: var(--green); }
+.verdict-suspicious { background: var(--amber-bg); color: var(--amber); }
+.verdict-likely_fake { background: var(--red-bg); color: var(--red); }
+
+/* ── EMPTY STATE ── */
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text3);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+/* ── FOOTER ── */
+footer {
+  border-top: 1px solid var(--border);
+  padding: 24px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.footer-note {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+  letter-spacing: 0.06em;
+}
+
+.footer-model {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+  background: rgba(124,106,247,0.08);
+  border: 1px solid rgba(124,106,247,0.15);
+  border-radius: 100px;
+  padding: 4px 12px;
+  display: none;
+}
+.footer-model.visible { display: inline-block; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+@media (max-width: 600px) {
+  .rating-compare { flex-direction: column; align-items: flex-start; }
+  .review-card { grid-template-columns: auto 1fr; }
+  .review-confidence { display: none; }
+}
+.mode-btn {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 8px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--border2);
+  background: none;
+  color: var(--text2);
+  cursor: pointer;
+  letter-spacing: 0.06em;
+  transition: all 0.15s;
+}
+.mode-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.mode-btn:hover:not(.active) { border-color: var(--accent); color: var(--accent2); }
+
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">✦</div>
+      <div>
+        <div class="brand-name">TruthCheck</div>
+        <div class="brand-tagline">// FAKE REVIEW DETECTOR</div>
+      </div>
+    </div>
+    <div class="header-badge">POWERED BY OPEN LLM</div>
+  </header>
+
+  <!-- SEARCH -->
+  <div class="search-section">
+    <!-- Mode toggle -->
+    <div style="display:flex;gap:8px;margin-bottom:16px;">
+      <button class="mode-btn active" id="modeSearch" onclick="setMode('search')">⌕ Search place</button>
+      <button class="mode-btn" id="modePaste" onclick="setMode('paste')">⌨ Paste reviews</button>
+    </div>
+
+    <!-- Search mode -->
+    <div id="searchMode">
+      <div class="search-label">Place name or Google Maps URL</div>
+      <div class="search-row">
+        <input type="text" class="search-input" id="queryInput"
+          placeholder="e.g. 'Taj Mahal Hotel Mumbai' or paste a maps.google.com URL"
+          onkeydown="if(event.key==='Enter') runAnalysis()" />
+        <button class="search-btn" id="searchBtn" onclick="runAnalysis()">
+          <span id="btnIcon">⌕</span>
+          <span id="btnText">Analyze</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Paste mode -->
+    <div id="pasteMode" style="display:none;">
+      <div class="search-label">Place name</div>
+      <input type="text" class="search-input" id="pastePlace"
+        placeholder="e.g. Joe's Pizza New York"
+        style="margin-bottom:12px;" />
+      <div class="search-label" style="margin-top:12px;">Paste reviews (copy from Google Maps, Yelp, TripAdvisor...)</div>
+      <textarea class="search-input" id="pasteText" rows="7"
+        placeholder="Paste reviews here. Each review should be separated by a blank line. Format:&#10;&#10;Reviewer Name&#10;5 stars&#10;Great food, amazing service!&#10;&#10;Another Reviewer&#10;2 stars&#10;Disappointing experience..."
+        style="resize:vertical;font-size:13px;line-height:1.6;margin-bottom:12px;"></textarea>
+      <button class="search-btn" onclick="runAnalysis()" style="width:100%;justify-content:center;">
+        Analyze pasted reviews
+      </button>
+    </div>
+
+    <div class="config-row" style="margin-top:14px;">
+      <span class="config-label">LLM:</span>
+      <select class="config-select" id="providerSelect" onchange="updateModels()">
+        <option value="groq">Groq (free)</option>
+        <option value="ollama">Ollama (local)</option>
+      </select>
+      <select class="config-select" id="modelSelect">
+        <option value="llama-3.3-70b-versatile">Llama 3.3 70B</option>
+        <option value="llama-3.1-8b-instant">Llama 3.1 8B (fast)</option>
+        <option value="mixtral-8x7b-32768">Mixtral 8x7B</option>
+        <option value="gemma2-9b-it">Gemma 2 9B</option>
+      </select>
+      <input type="password" class="config-input" id="apiKeyInput"
+        placeholder="Groq API key (gsk_...)" style="width:200px;" />
+      <input type="password" class="config-input" id="placesKeyInput"
+        placeholder="Google Places key (optional)" style="width:200px;" />
+      <select class="config-select" id="maxReviews">
+        <option value="20">20 reviews</option>
+        <option value="30" selected>30 reviews</option>
+        <option value="50">50 reviews</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- LOADING -->
+  <div class="loading-state" id="loadingState">
+    <div class="scan-anim">
+      <div class="scan-ring"></div>
+      <div class="scan-ring"></div>
+      <div class="scan-ring"></div>
+    </div>
+    <div class="loading-text">Scanning reviews...</div>
+    <div class="loading-step" id="loadingStep">Launching browser</div>
+  </div>
+
+  <!-- ERROR -->
+  <div class="error-state" id="errorState"></div>
+
+  <!-- RESULTS -->
+  <div class="results" id="results">
+
+    <!-- Place header -->
+    <div class="place-header">
+      <div>
+        <div class="place-name" id="rPlaceName"></div>
+        <div class="place-meta" id="rPlaceMeta"></div>
+      </div>
+      <div class="rating-compare">
+        <div class="rating-box">
+          <div class="rating-num" id="rOrigRating">—</div>
+          <div class="rating-stars" id="rOrigStars"></div>
+          <div class="rating-lbl">Google Rating</div>
+        </div>
+        <div class="rating-arrow">→</div>
+        <div class="rating-box real">
+          <div class="rating-num" id="rAdjRating">—</div>
+          <div class="rating-stars" id="rAdjStars"></div>
+          <div class="rating-lbl">Actual Rating</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-card c-green">
+        <div class="stat-lbl">Genuine</div>
+        <div class="stat-val" id="sGenuine">—</div>
+        <div class="stat-sub">verified reviews</div>
+      </div>
+      <div class="stat-card c-amber">
+        <div class="stat-lbl">Suspicious</div>
+        <div class="stat-val" id="sSuspicious">—</div>
+        <div class="stat-sub">flagged for review</div>
+      </div>
+      <div class="stat-card c-red">
+        <div class="stat-lbl">Likely Fake</div>
+        <div class="stat-val" id="sFake">—</div>
+        <div class="stat-sub">filtered out</div>
+      </div>
+      <div class="stat-card c-accent">
+        <div class="stat-lbl">Analyzed</div>
+        <div class="stat-val" id="sTotal">—</div>
+        <div class="stat-sub">total scraped</div>
+      </div>
+    </div>
+
+    <!-- Trust score -->
+    <div class="trust-block">
+      <div class="trust-gauge">
+        <svg width="80" height="80" viewBox="0 0 80 80">
+          <circle cx="40" cy="40" r="34" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="8"/>
+          <circle id="trustArc" cx="40" cy="40" r="34" fill="none" stroke="#7C6AF7" stroke-width="8"
+            stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="213.6"
+            style="transition: stroke-dashoffset 1s ease, stroke 0.5s ease"/>
+        </svg>
+        <div class="trust-gauge-num" id="trustNum" style="color: var(--accent2)">—</div>
+      </div>
+      <div class="trust-text">
+        <div class="trust-title">Trust Score</div>
+        <div class="trust-explanation" id="trustExpl">Analyzing review authenticity...</div>
+      </div>
+    </div>
+
+    <!-- AI Summary -->
+    <div class="summary-block">
+      <div class="summary-tag">AI Summary — genuine reviews only</div>
+      <div class="summary-text" id="aiSummary"></div>
+    </div>
+
+    <!-- Reviews list -->
+    <div class="reviews-header">
+      <div class="reviews-title">Review breakdown</div>
+      <div class="filter-tabs">
+        <button class="filter-tab active" onclick="filterReviews('all', this)">All</button>
+        <button class="filter-tab f-genuine" onclick="filterReviews('genuine', this)">Genuine</button>
+        <button class="filter-tab f-suspicious" onclick="filterReviews('suspicious', this)">Suspicious</button>
+        <button class="filter-tab f-fake" onclick="filterReviews('likely_fake', this)">Likely Fake</button>
+      </div>
+    </div>
+
+    <div class="reviews-list" id="reviewsList"></div>
+
+  </div>
+
+  <footer>
+    <div class="footer-note">// TruthCheck — results are probabilistic, not definitive</div>
+    <div class="footer-model" id="footerModel"></div>
+  </footer>
+
+</div>
+
+<script>
+let allReviews = [];
+
+const MODELS = {
+  groq: [
+    { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B (recommended)" },
+    { id: "llama-3.1-8b-instant", name: "Llama 3.1 8B (faster)" },
+    { id: "mixtral-8x7b-32768", name: "Mixtral 8x7B" },
+    { id: "gemma2-9b-it", name: "Gemma 2 9B" },
+  ],
+  ollama: [
+    { id: "llama3.2", name: "Llama 3.2 (local)" },
+    { id: "mistral", name: "Mistral (local)" },
+    { id: "gemma2", name: "Gemma 2 (local)" },
+  ]
+};
+
+function updateModels() {
+  const provider = document.getElementById("providerSelect").value;
+  const sel = document.getElementById("modelSelect");
+  sel.innerHTML = MODELS[provider].map(m => `<option value="${m.id}">${m.name}</option>`).join("");
+  const keyInput = document.getElementById("apiKeyInput");
+  keyInput.placeholder = provider === "ollama" ? "No key needed for Ollama" : "Groq API key (gsk_...)";
+}
+
+function setMode(mode) {
+  document.getElementById("searchMode").style.display = mode === "search" ? "block" : "none";
+  document.getElementById("pasteMode").style.display = mode === "paste" ? "block" : "none";
+  document.getElementById("modeSearch").classList.toggle("active", mode === "search");
+  document.getElementById("modePaste").classList.toggle("active", mode === "paste");
+}
+
+async function runAnalysis() {
+  const isPaste = document.getElementById("pasteMode").style.display !== "none";
+  const query = isPaste
+    ? (document.getElementById("pastePlace").value.trim() || "Unknown Place")
+    : document.getElementById("queryInput").value.trim();
+  const manualText = isPaste ? document.getElementById("pasteText").value.trim() : "";
+  const apiKey = document.getElementById("apiKeyInput").value.trim();
+  const placesKey = document.getElementById("placesKeyInput").value.trim();
+  const model = document.getElementById("modelSelect").value;
+  const provider = document.getElementById("providerSelect").value;
+  const maxReviews = document.getElementById("maxReviews").value;
+
+  if (!query && !manualText) return;
+
+  // UI: loading state
+  document.getElementById("loadingState").classList.add("active");
+  document.getElementById("errorState").classList.remove("active");
+  document.getElementById("results").classList.remove("active");
+  document.getElementById("searchBtn").disabled = true;
+  document.getElementById("btnText").textContent = "Scanning...";
+
+  const steps = [
+    "Launching headless browser",
+    "Navigating to Google Maps",
+    "Scraping reviews",
+    "Running rule-based filters",
+    "Sending to LLM for analysis",
+    "Computing trust score",
+  ];
+  let stepIdx = 0;
+  const stepEl = document.getElementById("loadingStep");
+  const stepInterval = setInterval(() => {
+    if (stepIdx < steps.length) {
+      stepEl.textContent = steps[stepIdx++];
+    }
+  }, 3500);
+
+  try {
+    const res = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query,
+        api_key: apiKey,
+        places_api_key: placesKey,
+        model,
+        provider,
+        max_reviews: parseInt(maxReviews),
+        manual_text: manualText,
+        manual_place: query,
+      })
+    });
+
+    const data = await res.json();
+    clearInterval(stepInterval);
+
+    if (!res.ok || data.error) {
+      showError(data.error || "An unknown error occurred.");
+      return;
+    }
+
+    renderResults(data);
+
+  } catch (e) {
+    clearInterval(stepInterval);
+    showError("Could not connect to the server. Make sure Flask is running: python app.py");
+  } finally {
+    document.getElementById("loadingState").classList.remove("active");
+    document.getElementById("searchBtn").disabled = false;
+    document.getElementById("btnText").textContent = "Analyze";
+  }
+}
+
+function showError(msg) {
+  const el = document.getElementById("errorState");
+  el.textContent = "// ERROR: " + msg;
+  el.classList.add("active");
+}
+
+function renderResults(data) {
+  const analysis = data.analysis || {};
+  allReviews = data.reviews || [];
+
+  // Place header
+  document.getElementById("rPlaceName").textContent = data.place_name || "Unknown Place";
+
+  const metaParts = [];
+  if (data.scraped_count) metaParts.push(`${data.scraped_count} reviews scraped`);
+  if (data.total_review_count) metaParts.push(`${data.total_review_count.toLocaleString()} total on Google`);
+  if (data.model_used) metaParts.push(`model: ${data.model_used}`);
+  document.getElementById("rPlaceMeta").innerHTML = metaParts.join(' <span class="place-meta-dot">·</span> ');
+
+  // Ratings
+  const origRating = data.overall_rating;
+  const adjRating = analysis.adjusted_rating;
+
+  document.getElementById("rOrigRating").textContent = origRating != null ? origRating.toFixed(1) : "—";
+  document.getElementById("rAdjRating").textContent = adjRating != null ? adjRating.toFixed(1) : "—";
+  document.getElementById("rOrigStars").textContent = origRating ? starsStr(origRating) : "";
+  document.getElementById("rAdjStars").textContent = adjRating ? starsStr(adjRating) : "";
+
+  // Stats
+  document.getElementById("sGenuine").textContent = analysis.genuine_count ?? "—";
+  document.getElementById("sSuspicious").textContent = analysis.suspicious_count ?? "—";
+  document.getElementById("sFake").textContent = analysis.fake_count ?? "—";
+  document.getElementById("sTotal").textContent = data.scraped_count ?? "—";
+
+  // Trust score gauge
+  const trust = analysis.trust_score ?? 0;
+  const circumference = 213.6;
+  const offset = circumference - (trust / 100) * circumference;
+  const arc = document.getElementById("trustArc");
+  arc.style.strokeDashoffset = offset;
+  arc.style.stroke = trust >= 70 ? "#2ECC8A" : trust >= 45 ? "#F5A623" : "#E8445A";
+  document.getElementById("trustNum").textContent = trust;
+  document.getElementById("trustNum").style.color = trust >= 70 ? "var(--green)" : trust >= 45 ? "var(--amber)" : "var(--red)";
+  document.getElementById("trustExpl").textContent = analysis.trust_explanation || "";
+
+  // AI Summary
+  document.getElementById("aiSummary").textContent = analysis.summary || "No summary available.";
+
+  // Model badge
+  const modelBadge = document.getElementById("footerModel");
+  modelBadge.textContent = "// " + (data.model_used || "unknown model");
+  modelBadge.classList.add("visible");
+
+  // Reviews
+  renderReviewList(allReviews);
+
+  document.getElementById("results").classList.add("active");
+  document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderReviewList(reviews) {
+  const container = document.getElementById("reviewsList");
+  if (!reviews.length) {
+    container.innerHTML = '<div class="empty-state">// No reviews match this filter</div>';
+    return;
+  }
+
+  container.innerHTML = reviews.map(r => {
+    const verdict = r.verdict || "suspicious";
+    const icon = verdict === "genuine" ? "✓" : verdict === "likely_fake" ? "✗" : "?";
+    const stars = r.stars ? starsStr(r.stars) : "—";
+    const flags = (r.rule_flags || []).map(f => `<span class="flag-pill">${f}</span>`).join("");
+
+    return `
+    <div class="review-card ${verdict}">
+      <div class="review-verdict-icon">${icon}</div>
+      <div class="review-body">
+        <div class="review-top">
+          <span class="review-author">${escHtml(r.reviewer || "Anonymous")}</span>
+          <span class="review-stars">${stars}</span>
+          <span class="verdict-badge verdict-${verdict}">${verdict.replace("_", " ")}</span>
+          ${r.time_posted ? `<span class="review-time">${escHtml(r.time_posted)}</span>` : ""}
+        </div>
+        ${r.text ? `<div class="review-text">${escHtml(r.text)}</div>` : '<div class="review-text" style="color:var(--text3);font-style:italic">No text provided</div>'}
+        ${r.reason ? `<div class="review-reason">AI: ${escHtml(r.reason)}</div>` : ""}
+        ${flags ? `<div class="review-flags">${flags}</div>` : ""}
+      </div>
+      <div class="review-confidence">
+        <div class="confidence-num">${r.confidence ?? "—"}</div>
+        <div class="confidence-lbl">confidence</div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function filterReviews(type, btn) {
+  document.querySelectorAll(".filter-tab").forEach(t => t.classList.remove("active"));
+  btn.classList.add("active");
+  const filtered = type === "all" ? allReviews : allReviews.filter(r => r.verdict === type);
+  renderReviewList(filtered);
+}
+
+function starsStr(rating) {
+  const full = Math.round(rating);
+  return "★".repeat(full) + "☆".repeat(Math.max(0, 5 - full));
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+</script>
+</body>
+</html>
